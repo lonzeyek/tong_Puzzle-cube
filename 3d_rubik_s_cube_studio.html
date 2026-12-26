@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Rubik's Cube Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans Thai', 'Inter', system-ui, sans-serif;
+      background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0f172a 60%, #020617 100%);
+      color: #f8fafc;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      box-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.65);
+    }
+
+    .move-btn {
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .move-btn:active {
+      transform: scale(0.93);
+    }
+
+    .color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      display: inline-block;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container">
+    <!-- Top HUD -->
+    <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 p-3 sm:p-4">
+      <div class="pointer-events-auto glass-panel flex items-center gap-3 rounded-2xl px-3.5 py-2">
+        <div class="grid grid-cols-3 gap-0.5 rounded-md bg-slate-950 p-1">
+          <span class="h-1.5 w-1.5 rounded-[1px] bg-white"></span>
+          <span class="h-1.5 w-1.5 rounded-[1px] bg-[#ef4444]"></span>
+          <span class="h-1.5 w-1.5 rounded-[1px] bg-[#22c55e]"></span>
+          <span class="h-1.5 w-1.5 rounded-[1px] bg-[#f97316]"></span>
+          <span class="h-1.5 w-1.5 rounded-[1px] bg-[#facc15]"></span>
+          <span class="h-1.5 w-1.5 rounded-[1px] bg-[#3b82f6]"></span>
+        </div>
+        <div>
+          <h1 class="text-sm font-bold tracking-tight text-white sm:text-base">รูบิก 3D</h1>
+          <p class="hidden text-[11px] text-slate-300 sm:block">ลากพื้นหลังหมุนมุม • ลากหน้าลูกบาศก์หมุนชั้น</p>
+        </div>
+      </div>
+
+      <div class="pointer-events-auto glass-panel flex items-center gap-2 rounded-2xl px-3 py-2 text-xs sm:text-sm">
+        <div class="flex items-center gap-1.5 pr-2 border-r border-slate-700/80">
+          <span class="text-slate-400">ตาเดิน</span>
+          <span id="move-count" class="font-mono font-bold text-amber-300">0</span>
+        </div>
+        <div class="flex items-center gap-1.5 pr-2 border-r border-slate-700/80">
+          <span class="text-slate-400">เวลา</span>
+          <span id="timer-display" class="font-mono font-bold text-emerald-300">00:00</span>
+        </div>
+        <div id="status-badge" class="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 border border-emerald-400/30">
+          แก้เสร็จแล้ว
+        </div>
+      </div>
+    </header>
+
+    <!-- Toast / Message Box -->
+    <div id="toast-box" class="pointer-events-none fixed top-20 left-1/2 z-30 -translate-x-1/2 opacity-0 transition-all duration-300">
+      <div class="glass-panel rounded-full px-4 py-2 text-xs sm:text-sm font-medium text-white border border-sky-400/40">
+        <span id="toast-text">พร้อมเล่น</span>
+      </div>
+    </div>
+
+    <!-- Side Color Legend (Desktop) -->
+    <aside class="pointer-events-none fixed right-4 top-20 z-20 hidden lg:flex flex-col gap-1.5 glass-panel rounded-2xl p-3 text-xs">
+      <div class="font-semibold text-slate-200 mb-0.5">มาตรฐานสีรูบิก</div>
+      <div class="flex items-center justify-between gap-4"><span class="flex items-center gap-2"><i class="color-dot bg-white"></i>บน (U)</span><span class="text-slate-400">ขาว</span></div>
+      <div class="flex items-center justify-between gap-4"><span class="flex items-center gap-2"><i class="color-dot bg-[#facc15]"></i>ล่าง (D)</span><span class="text-slate-400">เหลือง</span></div>
+      <div class="flex items-center justify-between gap-4"><span class="flex items-center gap-2"><i class="color-dot bg-[#22c55e]"></i>หน้า (F)</span><span class="text-slate-400">เขียว</span></div>
+      <div class="flex items-center justify-between gap-4"><span class="flex items-center gap-2"><i class="color-dot bg-[#3b82f6]"></i>หลัง (B)</span><span class="text-slate-400">น้ำเงิน</span></div>
+      <div class="flex items-center justify-between gap-4"><span class="flex items-center gap-2"><i class="color-dot bg-[#ef4444]"></i>ขวา (R)</span><span class="text-slate-400">แดง</span></div>
+      <div class="flex items-center justify-between gap-4"><span class="flex items-center gap-2"><i class="color-dot bg-[#f97316]"></i>ซ้าย (L)</span><span class="text-slate-400">ส้ม</span></div>
+    </aside>
+
+    <!-- Bottom Controls -->
+    <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center gap-2 p-3 sm:p-4">
+      <!-- Action Bar -->
+      <div class="pointer-events-auto glass-panel flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 rounded-2xl p-2">
+        <button id="btn-scramble" class="move-btn flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-3 py-2 text-xs sm:text-sm shadow-lg shadow-amber-500/20">
+          <span>สลับสี</span>
+        </button>
+        <button id="btn-solve" class="move-btn flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-3 py-2 text-xs sm:text-sm shadow-lg shadow-emerald-500/20">
+          <span id="solve-label">ดูเฉลย / แก้ให้อัตโนมัติ</span>
+        </button>
+        <button id="btn-undo" class="move-btn rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 px-3 py-2 text-xs sm:text-sm font-medium text-slate-100">
+          ย้อนกลับ
+        </button>
+        <button id="btn-reset" class="move-btn rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 px-3 py-2 text-xs sm:text-sm font-medium text-slate-100">
+          รีเซ็ต
+        </button>
+        <button id="btn-camera" class="move-btn rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 px-3 py-2 text-xs sm:text-sm font-medium text-sky-300">
+          จัดมุมกล้อง
+        </button>
+      </div>
+
+      <!-- Notation Move Pad (Collapsible on very small screens, always accessible) -->
+      <div class="pointer-events-auto glass-panel flex flex-col gap-1.5 rounded-2xl p-2 w-full max-w-2xl">
+        <div class="flex items-center justify-between px-1 text-[11px] text-slate-400">
+          <span>ปุ่มหมุนชั้น (ตามเข็ม / ทวนเข็ม) • คีย์บอร์ด: U D L R F B (กด Shift ทวนเข็ม)</span>
+          <span id="solve-progress" class="font-mono text-emerald-300"></span>
+        </div>
+        <div id="move-pad" class="grid grid-cols-6 sm:grid-cols-12 gap-1"></div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Standard Western Rubik's Cube Color Scheme:
+      // Right (+X): Red, Left (-X): Orange, Top (+Y): White, Bottom (-Y): Yellow, Front (+Z): Green, Back (-Z): Blue
+      const COLORS = {
+        R: 0xef4444, // Red
+        L: 0xf97316, // Orange
+        U: 0xf8fafc, // White
+        D: 0xfacc15, // Yellow
+        F: 0x22c55e, // Green
+        B: 0x3b82f6, // Blue
+        CORE: 0x0f172a
+      };
+
+      const MOVES = [
+        { code: 'U',  label: 'U',  axis: 'y', layer:  1, dir: -1, title: 'หมุนบนตามเข็ม' },
+        { code: "U'", label: "U'", axis: 'y', layer:  1, dir:  1, title: 'หมุนบนทวนเข็ม' },
+        { code: 'D',  label: 'D',  axis: 'y', layer: -1, dir:  1, title: 'หมุนล่างตามเข็ม' },
+        { code: "D'", label: "D'", axis: 'y', layer: -1, dir: -1, title: 'หมุนล่างทวนเข็ม' },
+        { code: 'R',  label: 'R',  axis: 'x', layer:  1, dir: -1, title: 'หมุนขวาตามเข็ม' },
+        { code: "R'", label: "R'", axis: 'x', layer:  1, dir:  1, title: 'หมุนขวาทวนเข็ม' },
+        { code: 'L',  label: 'L',  axis: 'x', layer: -1, dir:  1, title: 'หมุนซ้ายตามเข็ม' },
+        { code: "L'", label: "L'", axis: 'x', layer: -1, dir: -1, title: 'หมุนซ้ายทวนเข็ม' },
+        { code: 'F',  label: 'F',  axis: 'z', layer:  1, dir: -1, title: 'หมุนหน้าตามเข็ม' },
+        { code: "F'", label: "F'", axis: 'z', layer:  1, dir:  1, title: 'หมุนหน้าทวนเข็ม' },
+        { code: 'B',  label: 'B',  axis: 'z', layer: -1, dir:  1, title: 'หมุนหลังตามเข็ม' },
+        { code: "B'", label: "B'", axis: 'z', layer: -1, dir: -1, title: 'หมุนหลังทวนเข็ม' }
+      ];
+
+      const MOVE_MAP = Object.fromEntries(MOVES.map(m => [m.code, m]));
+
+      // Three.js Setup
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+      const defaultCamPos = new THREE.Vector3(6.2, 5.2, 6.8);
+      camera.position.copy(defaultCamPos);
+      camera.lookAt(0, 0, 0);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.insertBefore(renderer.domElement, container.firstChild);
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+      scene.add(ambientLight);
+
+      const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.9);
+      dirLight1.position.set(10, 14, 12);
+      dirLight1.castShadow = true;
+      scene.add(dirLight1);
+
+      const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.45);
+      dirLight2.position.set(-10, -8, -10);
+      scene.add(dirLight2);
+
+      // Cube Root & Pivot for Layer Rotations
+      const cubeGroup = new THREE.Group();
+      scene.add(cubeGroup);
+
+      const pivotGroup = new THREE.Group();
+      scene.add(pivotGroup);
+
+      // Helper: Rounded sticker-like cubie
+      function createCubie(x, y, z) {
+        const size = 0.94;
+        const baseGeo = new THREE.BoxGeometry(size, size, size);
+        const baseMat = new THREE.MeshStandardMaterial({
+          color: COLORS.CORE,
+          roughness: 0.45,
+          metalness: 0.15
+        });
+        const cubie = new THREE.Mesh(baseGeo, baseMat);
+        cubie.position.set(x, y, z);
+        cubie.castShadow = true;
+        cubie.receiveShadow = true;
+
+        // Add colored face stickers only on exterior faces
+        const stickerGeo = new THREE.PlaneGeometry(0.82, 0.82);
+        const offset = size / 2 + 0.008;
+
+        const faces = [
+          { cond: x ===  1, color: COLORS.R, pos: [ offset, 0, 0], rot: [0,  Math.PI / 2, 0], normal: 'R' },
+          { cond: x === -1, color: COLORS.L, pos: [-offset, 0, 0], rot: [0, -Math.PI / 2, 0], normal: 'L' },
+          { cond: y ===  1, color: COLORS.U, pos: [0,  offset, 0], rot: [-Math.PI / 2, 0, 0], normal: 'U' },
+          { cond: y === -1, color: COLORS.D, pos: [0, -offset, 0], rot: [ Math.PI / 2, 0, 0], normal: 'D' },
+          { cond: z ===  1, color: COLORS.F, pos: [0, 0,  offset], rot: [0, 0, 0],            normal: 'F' },
+          { cond: z === -1, color: COLORS.B, pos: [0, 0, -offset], rot: [0, Math.PI, 0],      normal: 'B' }
+        ];
+
+        cubie.userData.stickers = [];
+        faces.forEach(f => {
+          if (!f.cond) return;
+          const mat = new THREE.MeshStandardMaterial({
+            color: f.color,
+            roughness: 0.25,
+            metalness: 0.05
+          });
+          const sticker = new THREE.Mesh(stickerGeo, mat);
+          sticker.position.set(...f.pos);
+          sticker.rotation.set(...f.rot);
+          sticker.userData.homeColor = f.color;
+          sticker.userData.faceNormal = new THREE.Vector3(...f.pos).normalize();
+          cubie.add(sticker);
+          cubie.userData.stickers.push(sticker);
+        });
+
+        // Store logical grid coords
+        cubie.userData.grid = { x, y, z };
+        return cubie;
+      }
+
+      const cubies = [];
+      function buildCube() {
+        while (cubeGroup.children.length > 0) {
+          cubeGroup.remove(cubeGroup.children[0]);
+        }
+        cubies.length = 0;
+
+        for (let x = -1; x <= 1; x++) {
+          for (let y = -1; y <= 1; y++) {
+            for (let z = -1; z <= 1; z++) {
+              const cubie = createCubie(x, y, z);
+              cubeGroup.add(cubie);
+              cubies.push(cubie);
+            }
+          }
+        }
+      }
+
+      buildCube();
+
+      // App State
+      const state = {
+        moveCount: 0,
+        history: [],          // Moves performed by user or scramble (inverse used for auto-solve)
+        isAnimating: false,
+        animQueue: [],
+        currentAnim: null,
+        isSolving: false,
+        solveTotal: 0,
+        timerSeconds: 0,
+        timerInterval: null,
+        timerStarted: false
+      };
+
+      // DOM Refs
+      const moveCountEl = document.getElementById('move-count');
+      const timerDisplayEl = document.getElementById('timer-display');
+      const statusBadgeEl = document.getElementById('status-badge');
+      const solveLabelEl = document.getElementById('solve-label');
+      const solveProgressEl = document.getElementById('solve-progress');
+      const movePadEl = document.getElementById('move-pad');
+
+      // Toast helper
+      let toastTimeout = null;
+      function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        const txt = document.getElementById('toast-text');
+        txt.textContent = msg;
+        box.classList.remove('opacity-0');
+        box.classList.add('opacity-100');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          box.classList.remove('opacity-100');
+          box.classList.add('opacity-0');
+        }, 1800);
+      }
+
+      // Timer
+      function startTimer() {
+        if (state.timerInterval) return;
+        state.timerStarted = true;
+        state.timerInterval = setInterval(() => {
+          state.timerSeconds++;
+          const m = String(Math.floor(state.timerSeconds / 60)).padStart(2, '0');
+          const s = String(state.timerSeconds % 60).padStart(2, '0');
+          timerDisplayEl.textContent = `${m}:${s}`;
+        }, 1000);
+      }
+
+      function resetTimer() {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+        state.timerSeconds = 0;
+        state.timerStarted = false;
+        timerDisplayEl.textContent = '00:00';
+      }
+
+      // Check Solved State (verify all stickers on each outer face have identical color)
+      function isCubeSolved() {
+        const normals = [
+          new THREE.Vector3( 1, 0, 0),
+          new THREE.Vector3(-1, 0, 0),
+          new THREE.Vector3( 0, 1, 0),
+          new THREE.Vector3( 0,-1, 0),
+          new THREE.Vector3( 0, 0, 1),
+          new THREE.Vector3( 0, 0,-1)
+        ];
+
+        for (const n of normals) {
+          const colorsOnFace = [];
+          for (const cubie of cubies) {
+            for (const sticker of cubie.userData.stickers) {
+              const worldNormal = sticker.userData.faceNormal.clone().applyQuaternion(cubie.getWorldQuaternion(new THREE.Quaternion()));
+              if (worldNormal.dot(n) > 0.9) {
+                colorsOnFace.push(sticker.userData.homeColor);
+              }
+            }
+          }
+          if (colorsOnFace.length !== 9) return false;
+          const first = colorsOnFace[0];
+          if (!colorsOnFace.every(c => c === first)) return false;
+        }
+        return true;
+      }
+
+      function updateHUD() {
+        moveCountEl.textContent = state.moveCount;
+        const solved = isCubeSolved();
+        if (state.isSolving) {
+          statusBadgeEl.textContent = 'กำลังเฉลย...';
+          statusBadgeEl.className = 'rounded-full bg-sky-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300 border border-sky-400/30';
+        } else if (solved) {
+          statusBadgeEl.textContent = 'แก้เสร็จแล้ว';
+          statusBadgeEl.className = 'rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 border border-emerald-400/30';
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        } else {
+          statusBadgeEl.textContent = 'กำลังเล่น';
+          statusBadgeEl.className = 'rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300 border border-amber-400/30';
+        }
+      }
+
+      // Build Move Pad Buttons
+      MOVES.forEach(move => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = move.label;
+        btn.title = move.title;
+        btn.className = 'move-btn rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/50 py-1.5 text-xs font-mono font-semibold text-slate-100';
+        btn.addEventListener('click', () => {
+          if (state.isSolving) return;
+          startTimer();
+          enqueueMove(move.code, { recordHistory: true, countMove: true });
+        });
+        movePadEl.appendChild(btn);
+      });
+
+      // Inverse move helper
+      function invertMoveCode(code) {
+        return code.endsWith("'") ? code.slice(0, -1) : code + "'";
+      }
+
+      // Simplify consecutive redundant moves in history for cleaner auto-solve
+      function pushHistory(code) {
+        const hist = state.history;
+        if (hist.length > 0 && hist[hist.length - 1] === invertMoveCode(code)) {
+          hist.pop();
+          return;
+        }
+        hist.push(code);
+      }
+
+      // Enqueue a single move
+      function enqueueMove(code, opts = {}) {
+        const move = MOVE_MAP[code];
+        if (!move) return;
+        state.animQueue.push({
+          move,
+          recordHistory: opts.recordHistory !== false,
+          countMove: opts.countMove !== false,
+          isSolveStep: !!opts.isSolveStep,
+          duration: opts.duration || 180
+        });
+      }
+
+      // Start next animation from queue
+      function startNextAnimation() {
+        if (state.currentAnim || state.animQueue.length === 0) return;
+
+        const item = state.animQueue.shift();
+        const { move, duration } = item;
+
+        // Collect cubies in layer
+        const layerCubies = cubies.filter(c => Math.round(c.userData.grid[move.axis]) === move.layer);
+
+        pivotGroup.position.set(0, 0, 0);
+        pivotGroup.rotation.set(0, 0, 0);
+
+        layerCubies.forEach(c => {
+          cubeGroup.remove(c);
+          pivotGroup.add(c);
+        });
+
+        state.currentAnim = {
+          item,
+          layerCubies,
+          elapsed: 0,
+          duration,
+          targetAngle: move.dir * (Math.PI / 2)
+        };
+      }
+
+      function finishCurrentAnimation() {
+        const anim = state.currentAnim;
+        if (!anim) return;
+
+        pivotGroup.rotation[anim.item.move.axis] = anim.targetAngle;
+        pivotGroup.updateMatrixWorld(true);
+
+        anim.layerCubies.forEach(c => {
+          const worldPos = new THREE.Vector3();
+          const worldQuat = new THREE.Quaternion();
+          c.getWorldPosition(worldPos);
+          c.getWorldQuaternion(worldQuat);
+
+          pivotGroup.remove(c);
+          cubeGroup.add(c);
+
+          c.position.copy(worldPos);
+          c.quaternion.copy(worldQuat);
+
+          // Snap logical grid coords
+          c.userData.grid = {
+            x: Math.round(c.position.x),
+            y: Math.round(c.position.y),
+            z: Math.round(c.position.z)
+          };
+          c.position.set(c.userData.grid.x, c.userData.grid.y, c.userData.grid.z);
+        });
+
+        pivotGroup.rotation.set(0, 0, 0);
+
+        if (anim.item.recordHistory) {
+          pushHistory(anim.item.move.code);
+        }
+        if (anim.item.countMove) {
+          state.moveCount++;
+        }
+
+        if (anim.item.isSolveStep) {
+          const remaining = state.animQueue.filter(q => q.isSolveStep).length;
+          const done = Math.max(0, state.solveTotal - remaining);
+          solveProgressEl.textContent = `เฉลยแล้ว ${done}/${state.solveTotal} ขั้น`;
+        }
+
+        state.currentAnim = null;
+
+        if (state.isSolving && state.animQueue.length === 0) {
+          state.isSolving = false;
+          solveLabelEl.textContent = 'ดูเฉลย / แก้ให้อัตโนมัติ';
+          solveProgressEl.textContent = '';
+          showToast('แก้รูบิกเสร็จสมบูรณ์!');
+        }
+
+        updateHUD();
+      }
+
+      // Scramble
+      document.getElementById('btn-scramble').addEventListener('click', () => {
+        if (state.isSolving) return;
+        state.animQueue = [];
+        const codes = MOVES.map(m => m.code);
+        let lastAxis = null;
+        const count = 18;
+        for (let i = 0; i < count; i++) {
+          let candidate;
+          do {
+            candidate = codes[Math.floor(Math.random() * codes.length)];
+          } while (MOVE_MAP[candidate].axis === lastAxis);
+          lastAxis = MOVE_MAP[candidate].axis;
+          enqueueMove(candidate, { recordHistory: true, countMove: false, duration: 95 });
+        }
+        resetTimer();
+        startTimer();
+        showToast(`สลับสี ${count} ขั้น`);
+      });
+
+      // Solve / Auto-Solve using recorded inverse sequence (guaranteed fast & accurate)
+      document.getElementById('btn-solve').addEventListener('click', () => {
+        if (state.isSolving) {
+          // Stop solving
+          state.animQueue = state.animQueue.filter(q => !q.isSolveStep);
+          state.isSolving = false;
+          solveLabelEl.textContent = 'ดูเฉลย / แก้ให้อัตโนมัติ';
+          solveProgressEl.textContent = '';
+          updateHUD();
+          showToast('หยุดการเฉลยชั่วคราว');
+          return;
+        }
+
+        if (isCubeSolved()) {
+          showToast('รูบิกแก้เสร็จอยู่แล้ว!');
+          return;
+        }
+
+        if (state.history.length === 0) {
+          showToast('กด "สลับสี" หรือหมุนก่อนเพื่อใช้เฉลย');
+          return;
+        }
+
+        const solution = state.history.slice().reverse().map(invertMoveCode);
+        state.history = [];
+        state.isSolving = true;
+        state.solveTotal = solution.length;
+        solveLabelEl.textContent = 'หยุดเฉลย';
+        solveProgressEl.textContent = `เฉลยแล้ว 0/${solution.length} ขั้น`;
+
+        solution.forEach(code => {
+          enqueueMove(code, {
+            recordHistory: false,
+            countMove: false,
+            isSolveStep: true,
+            duration: 150
+          });
+        });
+
+        updateHUD();
+        showToast(`เริ่มเฉลย ${solution.length} ขั้นตอน`);
+      });
+
+      // Undo last move
+      document.getElementById('btn-undo').addEventListener('click', () => {
+        if (state.isSolving || state.history.length === 0) {
+          showToast('ไม่มีตาเดินให้ย้อนกลับ');
+          return;
+        }
+        const last = state.history.pop();
+        enqueueMove(invertMoveCode(last), { recordHistory: false, countMove: false, duration: 150 });
+        showToast(`ย้อนกลับ ${invertMoveCode(last)}`);
+      });
+
+      // Reset Cube
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        state.animQueue = [];
+        state.currentAnim = null;
+        pivotGroup.rotation.set(0, 0, 0);
+        state.history = [];
+        state.moveCount = 0;
+        state.isSolving = false;
+        state.solveTotal = 0;
+        solveLabelEl.textContent = 'ดูเฉลย / แก้ให้อัตโนมัติ';
+        solveProgressEl.textContent = '';
+        buildCube();
+        resetTimer();
+        updateHUD();
+        showToast('รีเซ็ตรูบิกเรียบร้อย');
+      });
+
+      // Reset Camera
+      let targetCamPos = null;
+      document.getElementById('btn-camera').addEventListener('click', () => {
+        targetCamPos = defaultCamPos.clone();
+        showToast('จัดมุมกล้องแล้ว');
+      });
+
+      // Keyboard Controls
+      window.addEventListener('keydown', (e) => {
+        if (state.isSolving) return;
+        const key = e.key.toUpperCase();
+        if (['U', 'D', 'L', 'R', 'F', 'B'].includes(key)) {
+          const code = e.shiftKey ? key + "'" : key;
+          startTimer();
+          enqueueMove(code, { recordHistory: true, countMove: true });
+        }
+      });
+
+      // Pointer Controls: Drag background to orbit camera, drag a face sticker to rotate that layer
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+
+      let dragMode = null; // 'orbit' | 'layer'
+      let lastPointer = { x: 0, y: 0 };
+      let hitInfo = null;
+      let spherical = new THREE.Spherical().setFromVector3(camera.position);
+
+      function updatePointerNDC(e) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      }
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        if (state.isSolving || state.currentAnim) return;
+        lastPointer = { x: e.clientX, y: e.clientY };
+        updatePointerNDC(e);
+        raycaster.setFromCamera(pointer, camera);
+
+        const stickerMeshes = cubies.flatMap(c => c.userData.stickers);
+        const intersects = raycaster.intersectObjects(stickerMeshes, false);
+
+        if (intersects.length > 0) {
+          const hit = intersects[0];
+          const cubie = hit.object.parent;
+          const worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+          dragMode = 'layer';
+          hitInfo = { cubie, normal: worldNormal };
+        } else {
+          dragMode = 'orbit';
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!dragMode) return;
+        const dx = e.clientX - lastPointer.x;
+        const dy = e.clientY - lastPointer.y;
+
+        if (dragMode === 'orbit') {
+          spherical.theta -= dx * 0.008;
+          spherical.phi = Math.max(0.25, Math.min(Math.PI - 0.25, spherical.phi - dy * 0.008));
+          camera.position.setFromSpherical(spherical);
+          camera.lookAt(0, 0, 0);
+          lastPointer = { x: e.clientX, y: e.clientY };
+          return;
+        }
+
+        if (dragMode === 'layer' && hitInfo) {
+          const dist = Math.hypot(dx, dy);
+          if (dist < 22) return; // Threshold to decide swipe direction
+
+          const dragVec = new THREE.Vector3(dx, -dy, 0).normalize();
+
+          // Project candidate rotation axes onto screen space
+          const axes = [
+            { name: 'x', vec: new THREE.Vector3(1, 0, 0) },
+            { name: 'y', vec: new THREE.Vector3(0, 1, 0) },
+            { name: 'z', vec: new THREE.Vector3(0, 0, 1) }
+          ];
+
+          let bestAxis = null;
+          let bestScore = -1;
+          let bestSign = 1;
+
+          for (const ax of axes) {
+            // Tangent direction on the hit face is normal x axis
+            const tangent = new THREE.Vector3().crossVectors(hitInfo.normal, ax.vec);
+            if (tangent.lengthSq() < 0.2) continue;
+            tangent.normalize();
+
+            const tangentScreen = tangent.clone().project(camera);
+            const originScreen = new THREE.Vector3(0, 0, 0).project(camera);
+            const dir2D = new THREE.Vector2(tangentScreen.x - originScreen.x, tangentScreen.y - originScreen.y);
+            if (dir2D.lengthSq() < 1e-6) continue;
+            dir2D.normalize();
+
+            const dot = dir2D.x * dragVec.x + dir2D.y * dragVec.y;
+            const score = Math.abs(dot);
+            if (score > bestScore) {
+              bestScore = score;
+              bestAxis = ax.name;
+              bestSign = dot >= 0 ? 1 : -1;
+            }
+          }
+
+          if (bestAxis) {
+            const layer = Math.round(hitInfo.cubie.userData.grid[bestAxis]);
+            const matchedMove = MOVES.find(m => m.axis === bestAxis && m.layer === layer && Math.sign(m.dir) === bestSign);
+            if (matchedMove) {
+              startTimer();
+              enqueueMove(matchedMove.code, { recordHistory: true, countMove: true, duration: 160 });
+            }
+          }
+
+          dragMode = null;
+          hitInfo = null;
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        dragMode = null;
+        hitInfo = null;
+      });
+
+      // Resize Handler
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Main Render Loop
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(50, now - lastTime);
+        lastTime = now;
+
+        // Smooth camera reset
+        if (targetCamPos) {
+          camera.position.lerp(targetCamPos, 0.12);
+          camera.lookAt(0, 0, 0);
+          spherical.setFromVector3(camera.position);
+          if (camera.position.distanceTo(targetCamPos) < 0.05) {
+            camera.position.copy(targetCamPos);
+            targetCamPos = null;
+          }
+        }
+
+        if (!state.currentAnim && state.animQueue.length > 0) {
+          startNextAnimation();
+        }
+
+        if (state.currentAnim) {
+          const anim = state.currentAnim;
+          anim.elapsed += dt;
+          const t = Math.min(1, anim.elapsed / anim.duration);
+          // Ease out cubic
+          const eased = 1 - Math.pow(1 - t, 3);
+          pivotGroup.rotation[anim.item.move.axis] = anim.targetAngle * eased;
+
+          if (t >= 1) {
+            finishCurrentAnimation();
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      updateHUD();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
